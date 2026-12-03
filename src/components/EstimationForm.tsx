@@ -381,7 +381,7 @@ export default function ModernRealEstateForm() {
             <div className="mt-8 p-6 bg-green-50 border-2 border-green-500 rounded-xl text-center fade-in">
               <h2 className="text-2xl font-bold text-green-700 mb-4">Merci pour votre demande d'estimation !</h2>
               <p className="text-green-600">
-                Nous avons bien reçu vos informations. Notre expert immobilier va étudier votre dossier et vous contactera dans les 48 heures avec une estimation détaillée de votre bien.
+                Nous avons bien reçu vos informations. Élise Buil vous contactera sous 24&nbsp;h pour recueillir les informations complémentaires et affiner la valeur de votre bien.
               </p>
             </div>
           )}
