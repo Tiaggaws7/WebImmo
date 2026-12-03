@@ -47,7 +47,7 @@
         var PAGE = (location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
         var NEEDS_SETTINGS = PAGE === '/';
         var NEEDS_HOUSES =
-          PAGE === '/' || PAGE === '/acheter' || PAGE === '/vendre' || PAGE === '/elisebuil';
+          PAGE === '/' || PAGE === '/acheter' || PAGE === '/elisebuil';
 
         function get(path) {
           return fetch(BASE + path + (path.indexOf('?') === -1 ? '?' : '&') + 'key=' + KEY)
@@ -66,17 +66,22 @@
         }
 
         // Précharge la variante que <picture> choisira (AVIF en priorité).
-        function preloadLocal() {
+        // `maxWidth` : la page « Vendre » n'utilise que les variantes ≤ 960 px
+        // (photo floutée, voir Selling_form.tsx) ; le srcset doit être
+        // identique à celui du composant pour que le préchargement serve.
+        function preloadLocal(maxWidth) {
           if (preloaded.local) return;
+          var list = HERO.avif.filter(function (v) { return !maxWidth || v.width <= maxWidth; });
+          if (!list.length) return;
           preloaded.local = true;
           var link = document.createElement('link');
           link.rel = 'preload';
           link.as = 'image';
           link.type = 'image/avif';
-          link.imageSrcset = srcsetOf(HERO.avif);
+          link.imageSrcset = srcsetOf(list);
           link.imageSizes = '100vw';
           link.setAttribute('fetchpriority', 'high');
-          link.href = HERO.avif[HERO.avif.length - 1].url;
+          link.href = list[list.length - 1].url;
           document.head.appendChild(link);
         }
 
@@ -109,6 +114,8 @@
         // Sur l'accueil, le hero est l'élément LCP : on lance son téléchargement
         // immédiatement, sans attendre la réponse Firestore.
         if (NEEDS_SETTINGS) preloadLocal();
+        // Page « Vendre » : même photo, en fond flouté, sans dépendre de Firestore.
+        if (PAGE === '/vendre') preloadLocal(960);
 
         // App Check exige un jeton obtenu par le SDK : le préchargement REST
         // direct n'est possible que lorsque App Check est désactivé.

@@ -1,10 +1,24 @@
-import React, { useState, useEffect } from 'react'
-import SmartImage from './SmartImage'
+import React, { useState } from 'react'
 import { Helmet } from 'react-helmet-async';
 import emailjs from 'emailjs-com';
-import { fetchHouses } from '../lib/firestoreRest'
+import heroManifest from '../lib/heroManifest.json'
 import { trackEmailResult, trackFormStart, trackFormSubmit } from '../lib/tracking'
 import { submitLead, updateLeadStatus } from '../lib/leads'
+
+/**
+ * Photo de fond fixe : la même que le hero de l'accueil, dont les variantes
+ * AVIF/WebP sont déjà générées (scripts/images/build-hero.mjs) et mises en
+ * cache. Elle est floutée et assombrie à l'écran : 960 px suffisent, même sur
+ * grand écran. Aucune attente de Firestore : elle se charge dès l'ouverture.
+ */
+const BG_MAX_WIDTH = 960
+const bgVariants = (variants: typeof heroManifest.webp) =>
+  variants.filter((variant) => variant.width <= BG_MAX_WIDTH)
+const srcSetOf = (variants: typeof heroManifest.webp) =>
+  bgVariants(variants).map((variant) => `${variant.url} ${variant.width}w`).join(', ')
+const BG_AVIF_SRCSET = srcSetOf(heroManifest.avif)
+const BG_WEBP_SRCSET = srcSetOf(heroManifest.webp)
+const BG_WEBP_DEFAULT = bgVariants(heroManifest.webp).at(-1)?.url ?? heroManifest.webp[0].url
 
 export default function Selling_form() {
   const [formData, setFormData] = useState({
@@ -19,44 +33,8 @@ export default function Selling_form() {
   const [isSubmitted, setIsSubmitted] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
-  // Initialize with cached image if available for "instant" feel
-  const [bgImage, setBgImage] = useState<string>(() => localStorage.getItem('vendre_hero_bg') || '')
-
-  useEffect(() => {
-    const fetchBackground = async () => {
-      try {
-        // Optimization: limit the fetch to 10 houses instead of the entire collection
-        // This is much faster while still giving us enough data to find a "hero" image
-        const data = await fetchHouses();
-        
-        // Find the most expensive available house among the top 10
-        const availableHouses = data.filter(h => h.condition === 'disponible');
-        
-        let selectedUrl = '';
-        if (availableHouses.length > 0) {
-          availableHouses.sort((a, b) => {
-            const getPrice = (h: any) => {
-              const priceStr = (h.price || h.prix || "0").toString().replace(/[^0-9.]/g, '');
-              return parseFloat(priceStr) || 0;
-            };
-            return getPrice(b) - getPrice(a);
-          });
-          selectedUrl = availableHouses[0].principalImage || availableHouses[0].thumbnailImage || '';
-        } else if (data.length > 0) {
-          selectedUrl = data[0].principalImage || data[0].thumbnailImage || '';
-        }
-
-        if (selectedUrl) {
-          setBgImage(selectedUrl);
-          // Cache the URL for the next visit
-          localStorage.setItem('vendre_hero_bg', selectedUrl);
-        }
-      } catch (error) {
-        console.error("Error fetching background:", error);
-      }
-    };
-    fetchBackground();
-  }, []);
+  // Fondu de la photo de fond une fois chargée (placeholder flou avant).
+  const [bgLoaded, setBgLoaded] = useState(false)
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
@@ -133,19 +111,33 @@ export default function Selling_form() {
       </Helmet>
       
       {/* Background Image Setup */}
-      <div className="absolute inset-0 z-0 bg-gray-900">
-        {bgImage && (
-          <SmartImage
-            src={bgImage}
+      <div
+        className="absolute inset-0 z-0 bg-gray-900"
+        // Placeholder instantané : couleur moyenne + miniature floue (≈ 200 octets).
+        style={{
+          backgroundColor: heroManifest.color,
+          backgroundImage: `url(${heroManifest.lqip})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      >
+        <picture className="contents">
+          <source type="image/avif" srcSet={BG_AVIF_SRCSET} sizes="100vw" />
+          <img
+            src={BG_WEBP_DEFAULT}
+            srcSet={BG_WEBP_SRCSET}
             sizes="100vw"
             alt=""
-            width={1600}
-            height={1200}
+            width={heroManifest.width}
+            height={heroManifest.height}
             fetchPriority="high"
             decoding="async"
-            className="w-full h-full object-cover scale-105 transition-opacity duration-1000"
+            onLoad={() => setBgLoaded(true)}
+            className={`w-full h-full object-cover scale-105 transition-opacity duration-700 ease-out ${
+              bgLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
           />
-        )}
+        </picture>
         {/* Rich gradient overlay for depth */}
         <div className="absolute inset-0 bg-gradient-to-br from-black/60 via-black/40 to-black/60 backdrop-blur-[4px]"></div>
       </div>

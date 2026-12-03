@@ -131,6 +131,9 @@ const MAP_FIELDS = [
   "pathScrollCount",
   "formStartsByForm",
   "formSubmitsByForm",
+  "whatsappByDevice",
+  "whatsappByPath",
+  "whatsappByMethod",
 ];
 
 type TrackPayload = {
@@ -645,6 +648,18 @@ async function recordEvent(payload: TrackPayload, userAgent: string): Promise<vo
     if (eventName === "form_submit" && meta.form) {
       addDimension("formSubmitsByForm", String(meta.form));
     }
+    // WhatsApp : téléphone ou ordinateur, depuis quelle page, et comment
+    // (`whatsapp` = application, `qr` = QR code affiché sur ordinateur,
+    // `web` = WhatsApp Web ouvert depuis ce panneau). `web` est la suite d'un
+    // clic déjà compté : il n'entre pas dans la répartition par appareil/page.
+    if (eventName === "whatsapp_click") {
+      const method = String(meta.method || "whatsapp");
+      addDimension("whatsappByMethod", method);
+      if (method !== "web") {
+        addDimension("whatsappByDevice", device);
+        addDimension("whatsappByPath", path);
+      }
+    }
     if (eventName === "page_leave") {
       const dwellMs = Number(meta.dwellMs || 0);
       const maxScroll = Number(meta.maxScroll || 0);
@@ -1085,6 +1100,9 @@ export const analytics = onRequest(
         emailsByForm: top(mergeMap(dailyRows, "emailsByForm"), 10),
         formStartsByForm: top(mergeMap(dailyRows, "formStartsByForm"), 20),
         formSubmitsByForm: top(mergeMap(dailyRows, "formSubmitsByForm"), 20),
+        whatsappByDevice: top(mergeMap(dailyRows, "whatsappByDevice"), 5),
+        whatsappByPath: top(mergeMap(dailyRows, "whatsappByPath"), 15),
+        whatsappByMethod: top(mergeMap(dailyRows, "whatsappByMethod"), 5),
         searches: top(mergeMap(dailyRows, "searchesByFilter"), 15),
         pageEngagement,
         recentEvents,

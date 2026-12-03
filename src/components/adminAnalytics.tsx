@@ -108,6 +108,9 @@ type AnalyticsData = {
   /** Absents des statistiques antérieures à leur mise en place. */
   formStartsByForm?: CountItem[];
   formSubmitsByForm?: CountItem[];
+  whatsappByDevice?: CountItem[];
+  whatsappByPath?: CountItem[];
+  whatsappByMethod?: CountItem[];
   searches: CountItem[];
   pageEngagement: PageEngagement[];
   recentEvents: RecentEvent[];
@@ -389,6 +392,73 @@ function FormComparisonTable({ starts, submits }: { starts: CountItem[]; submits
               <td className="py-2.5 pl-3 text-right tabular-nums text-gray-600">{formatRate(row.sent, row.started)}</td>
             </tr>
           ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * Clics WhatsApp par appareil, comparés à la part du trafic de chaque
+ * appareil : un écart montre où le bouton fonctionne (ou non).
+ */
+function WhatsappDeviceTable({ clicks, traffic }: { clicks: CountItem[]; traffic: CountItem[] }) {
+  const totalClicks = clicks.reduce((sum, item) => sum + item.count, 0);
+  const totalTraffic = traffic.reduce((sum, item) => sum + item.count, 0);
+
+  if (!totalClicks) {
+    return <p className="text-sm text-gray-500">Aucun clic WhatsApp enregistré sur cette période.</p>;
+  }
+
+  const order = ['mobile', 'desktop', 'tablet'];
+  const devices = Array.from(new Set([...clicks, ...traffic].map((item) => item.key)))
+    .sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-[11px] uppercase tracking-wide text-gray-400">
+            <th className="font-semibold pb-2 pr-3">Appareil</th>
+            <th className="font-semibold pb-2 px-3 text-right">Clics WhatsApp</th>
+            <th className="font-semibold pb-2 px-3 text-right">Part des clics</th>
+            <th className="font-semibold pb-2 px-3 text-right" title="Part des pages vues faites depuis cet appareil">
+              Part du trafic
+            </th>
+            <th className="font-semibold pb-2 pl-3 text-right" title="Nombre de clics WhatsApp pour 100 pages vues">
+              Clics / 100 pages
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {devices.map((device) => {
+            const deviceClicks = countOf(clicks, device);
+            const deviceTraffic = countOf(traffic, device);
+            const per100 = deviceTraffic ? (deviceClicks / deviceTraffic) * 100 : 0;
+            return (
+              <tr key={device}>
+                <td className="py-2.5 pr-3">
+                  <span className="font-medium text-gray-800">{deviceLabel(device)}</span>
+                  <div className="mt-1 h-1.5 bg-gray-100 rounded-full overflow-hidden max-w-[180px]">
+                    <div
+                      className="h-full bg-emerald-500 rounded-full"
+                      style={{ width: `${Math.max(2, (deviceClicks / totalClicks) * 100)}%` }}
+                    />
+                  </div>
+                </td>
+                <td className="py-2.5 px-3 text-right tabular-nums font-bold text-gray-900">{formatNumber(deviceClicks)}</td>
+                <td className="py-2.5 px-3 text-right tabular-nums text-gray-600">{formatRate(deviceClicks, totalClicks)}</td>
+                <td className="py-2.5 px-3 text-right tabular-nums text-gray-600">{formatRate(deviceTraffic, totalTraffic)}</td>
+                <td className="py-2.5 pl-3 text-right tabular-nums text-gray-600">
+                  {deviceTraffic ? per100.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : '—'}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -1321,6 +1391,57 @@ export default function AdminAnalytics({ houses }: { houses: House[] }) {
             <p className="mt-4 text-xs text-gray-400">
               Le détail par formulaire démarre à la mise en ligne de l’encart : les périodes plus anciennes
               restent vides.
+            </p>
+          </Section>
+
+          <Section
+            title="WhatsApp : téléphone ou ordinateur ?"
+            subtitle="Clics sur le bouton WhatsApp selon l’appareil, comparés au trafic de chaque appareil"
+          >
+            <div className="grid gap-6 lg:grid-cols-2">
+              <WhatsappDeviceTable clicks={data.whatsappByDevice || []} traffic={data.devices || []} />
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">
+                  Pages d’où l’on clique sur WhatsApp
+                </h4>
+                <BarList
+                  items={(data.whatsappByPath || []).slice(0, 8)}
+                  formatKey={(key) => pageLabel(key, housesById)}
+                  empty="Aucun clic WhatsApp enregistré sur cette période."
+                />
+              </div>
+            </div>
+            {(() => {
+              const methods = data.whatsappByMethod || [];
+              if (!methods.length) return null;
+              const items = [
+                { key: 'whatsapp', label: 'Application ouverte (téléphone / tablette)' },
+                { key: 'qr', label: 'QR code affiché (ordinateur)' },
+                { key: 'web', label: 'WhatsApp Web ouvert depuis le QR code' },
+              ];
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 text-sm">
+                  {items.map((item) => (
+                    <div key={item.key} className="rounded-lg bg-gray-50 p-3">
+                      <span className="text-gray-500">{item.label}</span>
+                      <p className="text-lg font-bold text-gray-900 tabular-nums">
+                        {formatNumber(countOf(methods, item.key))}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+            <p className="mt-4 text-xs text-gray-500 leading-relaxed">
+              Sur téléphone et tablette, le bouton ouvre directement l’application WhatsApp. Sur ordinateur,
+              il affiche un QR code à scanner avec le téléphone et le numéro d’Elise (WhatsApp Web demande
+              d’être déjà connecté et faisait abandonner beaucoup de visiteurs). Le site ne peut pas savoir
+              si le message a réellement été envoyé, d’où l’écart entre les clics et les messages reçus.
+            </p>
+            <p className="mt-2 text-xs text-gray-400">
+              La répartition par appareil démarre à la mise en ligne de ce suivi : les périodes plus anciennes
+              restent vides. Pour les clics plus anciens, l’appareil est visible ligne par ligne dans
+              « Dernières actions ».
             </p>
           </Section>
 

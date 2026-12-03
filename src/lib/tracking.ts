@@ -386,6 +386,8 @@ function handleClick(event: MouseEvent): void {
   if (!element) return;
 
   const explicit = element.getAttribute('data-track');
+  // `data-track="off"` : clic volontairement ignoré (ex. fermeture d'un panneau).
+  if (explicit === 'off') return;
   if (explicit) {
     trackEvent(explicit, metaFromElement(element));
     return;
