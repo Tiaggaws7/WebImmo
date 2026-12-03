@@ -5,7 +5,6 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import ScrollToTop from './components/ScrollToTop.tsx';
 import WhatsAppBubble from './components/WhatsAppBubble';
-import EstimatePopupTrigger from './components/EstimatePopupTrigger';
 import AnalyticsFooter from './components/AnalyticsFooter';
 import { initAnalytics } from './lib/analytics';
 import { setupAutoTracking, trackPageview } from './lib/tracking';
@@ -56,7 +55,6 @@ const AppContent = () => {
       <ScrollToTop />
       <Navbar />
       <WhatsAppBubble />
-      <EstimatePopupTrigger />
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={<Home />} />

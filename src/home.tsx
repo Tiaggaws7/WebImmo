@@ -401,15 +401,18 @@ function Home() {
                   />
                 </div>
                 <div className="min-w-0">
-                  <h2 id="hero-estimate-title" className="text-xl font-extrabold text-gray-900 leading-tight">
-                    Combien vaut votre bien ?
+                  <h2 id="hero-estimate-title" className="text-lg font-extrabold text-gray-900 leading-snug">
+                    Vous souhaitez vendre votre bien ou connaître sa valeur&nbsp;?
                   </h2>
                 </div>
               </div>
+              <p className="text-sm font-semibold text-gray-800 mb-1">
+                Échangeons sur votre projet, sans engagement.
+              </p>
               <p className="text-sm text-gray-600 mb-4">
                 Laissez vos coordonnées, je vous recontacte personnellement sous 24&nbsp;h.
               </p>
-              <QuickEstimateForm form="estimation_accueil" />
+              <QuickEstimateForm />
             </aside>
           </div>
         </section>

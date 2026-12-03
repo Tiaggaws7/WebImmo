@@ -1,12 +1,7 @@
 /**
- * Demande rapide « estimer / vendre mon bien ».
- *
- * Partagé par le pop-up (après quelques secondes sur le site) et l'encart de
- * la page d'accueil : mêmes champs, même email, même mémoire « déjà envoyé /
- * fermé » pour ne pas solliciter deux fois le visiteur.
+ * Validation des coordonnées partagée par les formulaires de demande
+ * (« Estimer mon bien » et l'encart de la page d'accueil).
  */
-
-export type QuickEstimateIntent = 'estimer' | 'vendre';
 
 export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
@@ -59,52 +54,4 @@ export function checkMinimumContact(contact: {
     reachMissing: !hasReach && !emailInvalid,
     emailInvalid,
   };
-}
-
-// ---------------------------------------------------------------------------
-// Mémoire du pop-up (jamais bloquante si le stockage est indisponible)
-//
-// - Fermé : il ne revient pas pendant la visite en cours (même après un
-//   rechargement), mais réapparaît à chaque nouvelle ouverture du site
-//   (nouvel onglet / nouvelle fenêtre) → sessionStorage.
-// - Demande envoyée : il ne revient plus sur ce navigateur → localStorage.
-// ---------------------------------------------------------------------------
-
-const SUBMITTED_KEY = 'quick_estimate_submitted_at';
-const DISMISSED_KEY = 'quick_estimate_popup_dismissed_at';
-
-function readTimestamp(storage: () => Storage, key: string): number {
-  try {
-    return Number(storage().getItem(key)) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-function writeTimestamp(storage: () => Storage, key: string): void {
-  try {
-    storage().setItem(key, String(Date.now()));
-  } catch {
-    /* navigation privée / stockage bloqué : sans conséquence */
-  }
-}
-
-const local = () => window.localStorage;
-const session = () => window.sessionStorage;
-
-let dismissedThisSession = false;
-
-export function markQuickEstimateSubmitted(): void {
-  writeTimestamp(local, SUBMITTED_KEY);
-}
-
-export function markPopupDismissed(): void {
-  dismissedThisSession = true;
-  writeTimestamp(session, DISMISSED_KEY);
-}
-
-export function shouldShowEstimatePopup(): boolean {
-  if (dismissedThisSession) return false;
-  if (readTimestamp(local, SUBMITTED_KEY)) return false;
-  return !readTimestamp(session, DISMISSED_KEY);
 }

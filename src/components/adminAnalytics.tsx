@@ -108,7 +108,6 @@ type AnalyticsData = {
   /** Absents des statistiques antérieures à leur mise en place. */
   formStartsByForm?: CountItem[];
   formSubmitsByForm?: CountItem[];
-  popupShownByPath?: CountItem[];
   searches: CountItem[];
   pageEngagement: PageEngagement[];
   recentEvents: RecentEvent[];
@@ -167,8 +166,6 @@ const EVENT_LABELS: Record<string, string> = {
   email_sent: 'Email envoyé',
   email_error: 'Échec email',
   whatsapp_click: 'WhatsApp',
-  estimate_popup_shown: 'Pop-up estimation affiché',
-  estimate_popup_closed: 'Pop-up estimation fermé',
   phone_click: 'Appel téléphone',
   email_click: 'Clic email',
   outbound_click: 'Lien sortant',
@@ -337,7 +334,6 @@ function formatForm(form: string): string {
   if (form === 'vendre') return 'Vente';
   if (form === 'estimation') return 'Estimation';
   if (form === 'contact') return 'Contact';
-  if (form === 'estimation_popup') return 'Pop-up estimation';
   if (form === 'estimation_accueil') return 'Encart accueil';
   return form ? form.charAt(0).toUpperCase() + form.slice(1) : 'Demande';
 }
@@ -1274,34 +1270,17 @@ export default function AdminAnalytics({ houses }: { houses: House[] }) {
           </Section>
 
           <Section
-            title="Pop-up et encart d’estimation"
-            subtitle="Demandes rapides « estimer / vendre mon bien » : ce qui convertit le mieux"
+            title="Formulaires de demande"
+            subtitle="Encart de l’accueil et formulaires du site : ce qui convertit le mieux"
           >
             {(() => {
-              const popupSent = countOf(data.formSubmitsByForm, 'estimation_popup');
               const homeSent = countOf(data.formSubmitsByForm, 'estimation_accueil');
+              const homeStarted = countOf(data.formStartsByForm, 'estimation_accueil');
               const homeViews = countOf(data.pages, '/');
+              const estimationSent = countOf(data.formSubmitsByForm, 'estimation');
+              const estimationViews = countOf(data.pages, '/Estimation');
               return (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <span className="text-gray-500">Pop-up affiché</span>
-                    <p className="text-lg font-bold text-gray-900 tabular-nums">{formatNumber(totals.popupShown)}</p>
-                    <p className="text-xs text-gray-400">Après 12 s sur le site</p>
-                  </div>
-                  <div className="rounded-lg bg-emerald-50 p-3">
-                    <span className="text-emerald-700">Demandes via le pop-up</span>
-                    <p className="text-lg font-bold text-emerald-700 tabular-nums">{formatNumber(popupSent)}</p>
-                    <p className="text-xs text-emerald-700/70">
-                      {formatRate(popupSent, totals.popupShown || 0)} des affichages
-                    </p>
-                  </div>
-                  <div className="rounded-lg bg-gray-50 p-3">
-                    <span className="text-gray-500">Pop-up fermé</span>
-                    <p className="text-lg font-bold text-gray-900 tabular-nums">{formatNumber(totals.popupClosed)}</p>
-                    <p className="text-xs text-gray-400">
-                      {formatRate(totals.popupClosed || 0, totals.popupShown || 0)} des affichages
-                    </p>
-                  </div>
                   <div className="rounded-lg bg-emerald-50 p-3">
                     <span className="text-emerald-700">Demandes via l’encart accueil</span>
                     <p className="text-lg font-bold text-emerald-700 tabular-nums">{formatNumber(homeSent)}</p>
@@ -1309,34 +1288,39 @@ export default function AdminAnalytics({ houses }: { houses: House[] }) {
                       {formatRate(homeSent, homeViews)} des visites de l’accueil
                     </p>
                   </div>
+                  <div className="rounded-lg bg-gray-50 p-3">
+                    <span className="text-gray-500">Encart commencé</span>
+                    <p className="text-lg font-bold text-gray-900 tabular-nums">{formatNumber(homeStarted)}</p>
+                    <p className="text-xs text-gray-400">
+                      {formatRate(homeSent, homeStarted)} vont jusqu’à l’envoi
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50 p-3">
+                    <span className="text-emerald-700">Demandes « Estimer mon bien »</span>
+                    <p className="text-lg font-bold text-emerald-700 tabular-nums">{formatNumber(estimationSent)}</p>
+                    <p className="text-xs text-emerald-700/70">
+                      {formatRate(estimationSent, estimationViews)} des visites de la page
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 p-3">
+                    <span className="text-gray-500">Total des formulaires envoyés</span>
+                    <p className="text-lg font-bold text-gray-900 tabular-nums">{formatNumber(totals.formSubmits)}</p>
+                    <p className="text-xs text-gray-400">Tous formulaires confondus</p>
+                  </div>
                 </div>
               );
             })()}
 
-            <div className="grid gap-6 lg:grid-cols-2 mt-6">
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">
-                  Comparatif de tous les formulaires
-                </h4>
-                <FormComparisonTable
-                  starts={data.formStartsByForm || []}
-                  submits={data.formSubmitsByForm || []}
-                />
-              </div>
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">
-                  Pages où le pop-up est apparu
-                </h4>
-                <BarList
-                  items={(data.popupShownByPath || []).slice(0, 8)}
-                  formatKey={(key) => pageLabel(key, housesById)}
-                  empty="Le pop-up n’est pas encore apparu sur cette période."
-                />
-              </div>
-            </div>
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mt-6 mb-2">
+              Comparatif de tous les formulaires
+            </h4>
+            <FormComparisonTable
+              starts={data.formStartsByForm || []}
+              submits={data.formSubmitsByForm || []}
+            />
             <p className="mt-4 text-xs text-gray-400">
-              Ces compteurs démarrent à la mise en ligne du pop-up et de l’encart : les périodes plus
-              anciennes restent vides.
+              Le détail par formulaire démarre à la mise en ligne de l’encart : les périodes plus anciennes
+              restent vides.
             </p>
           </Section>
 

@@ -1,30 +1,14 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import emailjs from 'emailjs-com';
-import { ArrowRight, CheckCircle2, Info, Lock } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Info } from 'lucide-react';
 import { submitLead, updateLeadStatus } from '../lib/leads';
 import { trackEmailResult, trackFormStart, trackFormSubmit } from '../lib/tracking';
-import {
-  checkMinimumContact,
-  markQuickEstimateSubmitted,
-  type QuickEstimateIntent,
-} from '../lib/quickEstimate';
+import { checkMinimumContact } from '../lib/quickEstimate';
 
-type QuickEstimateFormProps = {
-  /** Nom du formulaire dans les statistiques (/Gestion → Analytics). */
-  form: 'estimation_popup' | 'estimation_accueil';
-  onSubmitted?: () => void;
-};
-
-const INTENTS: { value: QuickEstimateIntent; label: string }[] = [
-  { value: 'estimer', label: 'Estimer mon bien' },
-  { value: 'vendre', label: 'Vendre mon bien' },
-];
-
-const SOURCE_LABEL: Record<QuickEstimateFormProps['form'], string> = {
-  estimation_popup: 'pop-up',
-  estimation_accueil: 'encart accueil',
-};
+/** Nom du formulaire dans les statistiques (/Gestion → Analytics). */
+const FORM_NAME = 'estimation_accueil';
+const PROJECT_LABEL = 'Vendre ou connaître la valeur de mon bien (encart accueil)';
 
 const inputClass = (highlight: boolean) =>
   `w-full min-w-0 px-4 py-3 rounded-xl border text-base text-gray-900 placeholder:text-gray-400 outline-none transition focus:bg-white focus:border-gray-400 focus:ring-2 focus:ring-gray-900/10 ${
@@ -32,13 +16,12 @@ const inputClass = (highlight: boolean) =>
   }`;
 
 /**
- * Mini-formulaire « estimer / vendre » : on récupère seulement les
+ * Formulaire de demande de l'encart d'accueil : on récupère seulement les
  * coordonnées. La demande est enregistrée dans /Gestion → Demandes, puis
  * envoyée par email (EmailJS), comme les autres formulaires du site.
  */
-export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFormProps) {
+export default function QuickEstimateForm() {
   const id = useId();
-  const [intent, setIntent] = useState<QuickEstimateIntent>('estimer');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
@@ -67,15 +50,12 @@ export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFo
 
     setError('');
     setIsSubmitting(true);
-    trackFormSubmit(form);
-
-    const fullName = `${first} ${last}`.trim();
-    const project = `${intent === 'vendre' ? 'Vendre mon bien' : 'Estimer mon bien'} (demande rapide, ${SOURCE_LABEL[form]})`;
+    trackFormSubmit(FORM_NAME);
 
     const lead = await submitLead({
-      type: intent === 'vendre' ? 'vendre' : 'estimation',
-      contact: { name: fullName, email: cleanEmail, phone: cleanPhone },
-      data: { firstName: first, lastName: last, project },
+      type: 'estimation',
+      contact: { name: `${first} ${last}`.trim(), email: cleanEmail, phone: cleanPhone },
+      data: { firstName: first, lastName: last, project: PROJECT_LABEL },
     });
 
     try {
@@ -87,15 +67,15 @@ export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFo
           surname: last,
           phone: cleanPhone,
           email: cleanEmail,
-          project,
+          project: PROJECT_LABEL,
           availability: '',
         },
         import.meta.env.VITE_EMAILJS_USER_ID,
       );
-      trackEmailResult(form, true);
+      trackEmailResult(FORM_NAME, true);
       updateLeadStatus(lead, 'email_sent');
     } catch (sendError) {
-      trackEmailResult(form, false);
+      trackEmailResult(FORM_NAME, false);
       updateLeadStatus(lead, 'email_error', sendError instanceof Error ? sendError.message : 'Erreur EmailJS');
       if (!lead) {
         // Ni email ni enregistrement : la demande serait perdue.
@@ -105,10 +85,8 @@ export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFo
       }
     }
 
-    markQuickEstimateSubmitted();
     setIsSubmitting(false);
     setIsSent(true);
-    onSubmitted?.();
   };
 
   if (isSent) {
@@ -126,26 +104,7 @@ export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFo
   }
 
   return (
-    <form onSubmit={handleSubmit} onFocusCapture={() => trackFormStart(form)} noValidate className="space-y-3">
-      <div role="radiogroup" aria-label="Votre projet" className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl">
-        {INTENTS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={intent === option.value}
-            onClick={() => setIntent(option.value)}
-            className={`py-2.5 px-2 rounded-lg text-sm font-semibold transition-all ${
-              intent === option.value
-                ? 'bg-white text-primary shadow-sm'
-                : 'text-gray-500 hover:text-gray-800'
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
+    <form onSubmit={handleSubmit} onFocusCapture={() => trackFormStart(FORM_NAME)} noValidate className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor={`${id}-first`} className="sr-only">Prénom</label>
@@ -153,7 +112,7 @@ export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFo
             id={`${id}-first`}
             type="text"
             autoComplete="given-name"
-            placeholder="Prénom"
+            placeholder="Votre prénom"
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
             className={inputClass(showMissing && check.nameMissing)}
@@ -165,7 +124,7 @@ export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFo
             id={`${id}-last`}
             type="text"
             autoComplete="family-name"
-            placeholder="Nom"
+            placeholder="Votre nom"
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
             className={inputClass(showMissing && check.nameMissing)}
@@ -179,20 +138,20 @@ export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFo
           type="tel"
           inputMode="tel"
           autoComplete="tel"
-          placeholder="Téléphone"
+          placeholder="Votre numéro de téléphone"
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           className={inputClass(showMissing && check.reachMissing)}
         />
       </div>
       <div>
-        <label htmlFor={`${id}-email`} className="sr-only">Email</label>
+        <label htmlFor={`${id}-email`} className="sr-only">Adresse e-mail</label>
         <input
           id={`${id}-email`}
           type="email"
           inputMode="email"
           autoComplete="email"
-          placeholder="Email"
+          placeholder="Votre adresse e-mail"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className={inputClass(showMissing && (check.reachMissing || check.emailInvalid))}
@@ -217,18 +176,9 @@ export default function QuickEstimateForm({ form, onSubmitted }: QuickEstimateFo
         disabled={isSubmitting}
         className="group w-full flex items-center justify-center gap-2 bg-gray-900 hover:bg-black disabled:opacity-60 disabled:cursor-wait text-white font-bold py-3.5 px-4 rounded-xl transition-colors"
       >
-        {isSubmitting
-          ? 'Envoi en cours…'
-          : intent === 'vendre'
-          ? 'Être recontacté'
-          : 'Recevoir mon estimation'}
+        {isSubmitting ? 'Envoi en cours…' : 'Envoyer ma demande'}
         {!isSubmitting && <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />}
       </button>
-
-      <p className="flex items-center justify-center gap-1.5 text-xs text-gray-400">
-        <Lock className="w-3 h-3" />
-        Réponse sous 24&nbsp;h · Gratuit et sans engagement
-      </p>
     </form>
   );
 }
