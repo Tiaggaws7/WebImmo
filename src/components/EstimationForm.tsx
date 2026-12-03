@@ -2,23 +2,15 @@
 
 import { useState, useEffect } from 'react'
 import { Helmet } from 'react-helmet-async';
-import { MapPin, Home, Building, Map, Store, CheckSquare, User, ChevronLeft, Lock, ArrowRight } from 'lucide-react'
+import { MapPin, Home, Building, Map, Store, User, ChevronLeft, ArrowRight, Pencil, Info } from 'lucide-react'
 import emailjs from 'emailjs-com';
 import { trackEmailResult, trackFormStart, trackFormStep, trackFormSubmit } from '../lib/tracking'
 import { submitLead, updateLeadStatus } from '../lib/leads'
+import { checkMinimumContact } from '../lib/quickEstimate'
 
 type FormData = {
   address: string
   propertyType: 'appartement' | 'maison' | 'terrain' | 'local commercial' | ''
-  livingArea: string
-  landArea: string
-  floors: string
-  rooms: string
-  bedrooms: string
-  constructionPeriod: string
-  condition: string
-  features: string[]
-  saleTimeline: string
   contact: {
     gender: 'monsieur' | 'madame' | ''
     firstName: string
@@ -28,22 +20,23 @@ type FormData = {
   }
 }
 
-const stepIcons = [MapPin, Building, Home, CheckSquare, User]
+// Étapes : 1. le bien (adresse + type) · 2. coordonnées
+const stepIcons = [Home, User]
+const TOTAL_STEPS = stepIcons.length
+const STEP_TITLES = ['Votre bien', 'Vos coordonnées']
+
+const PROPERTY_LABELS: Record<Exclude<FormData['propertyType'], ''>, string> = {
+  appartement: 'Appartement',
+  maison: 'Maison',
+  terrain: 'Terrain',
+  'local commercial': 'Local commercial',
+}
 
 export default function ModernRealEstateForm() {
   const [currentStep, setCurrentStep] = useState(1)
   const [formData, setFormData] = useState<FormData>({
     address: '',
     propertyType: '',
-    livingArea: '',
-    landArea: '',
-    floors: '',
-    rooms: '',
-    bedrooms: '',
-    constructionPeriod: '',
-    condition: '',
-    features: [],
-    saleTimeline: '',
     contact: {
       gender: '',
       firstName: '',
@@ -56,6 +49,10 @@ export default function ModernRealEstateForm() {
   const [isStepValid, setIsStepValid] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+  // Passe à true au premier clic sur « Être recontacté » : on indique alors
+  // ce qu'il manque, sans jamais verrouiller le bouton.
+  const [showMissing, setShowMissing] = useState(false)
+  const contactCheck = checkMinimumContact(formData.contact)
 
   const updateFormData = (field: string, value: any) => {
     setFormData(prev => ({
@@ -74,18 +71,9 @@ export default function ModernRealEstateForm() {
     }))
   }
 
-  const toggleFeature = (feature: string) => {
-    setFormData(prev => ({
-      ...prev,
-      features: prev.features.includes(feature)
-        ? prev.features.filter(f => f !== feature)
-        : [...prev.features, feature]
-    }))
-  }
-
   const handleNext = () => {
     if (isStepValid) {
-      setCurrentStep(prev => Math.min(prev + 1, 5))
+      setCurrentStep(prev => Math.min(prev + 1, TOTAL_STEPS))
       setIsStepValid(false)
     }
   }
@@ -96,7 +84,11 @@ export default function ModernRealEstateForm() {
   }
 
   const handleSubmit = async () => {
-    if (!isStepValid || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!contactCheck.ok) {
+      setShowMissing(true);
+      return;
+    }
     setIsSubmitting(true);
     setErrorMessage('');
     trackFormSubmit('estimation');
@@ -111,15 +103,6 @@ export default function ModernRealEstateForm() {
       data: {
         address: formData.address,
         propertyType: formData.propertyType,
-        livingArea: formData.livingArea,
-        landArea: formData.landArea,
-        floors: formData.floors,
-        rooms: formData.rooms,
-        bedrooms: formData.bedrooms,
-        constructionPeriod: formData.constructionPeriod,
-        condition: formData.condition,
-        features: formData.features,
-        saleTimeline: formData.saleTimeline,
         gender: formData.contact.gender,
         firstName: formData.contact.firstName,
         lastName: formData.contact.lastName,
@@ -130,12 +113,6 @@ export default function ModernRealEstateForm() {
     const templateParams = {
       address: formData.address,
       propertyType: formData.propertyType,
-      livingArea: formData.livingArea,
-      landArea: formData.landArea,
-      floors: formData.floors,
-      rooms: formData.rooms,
-      bedrooms: formData.bedrooms,
-      features: formData.features.join(', '),
       contactGender: formData.contact.gender,
       contactFirstName: formData.contact.firstName,
       contactLastName: formData.contact.lastName,
@@ -175,37 +152,18 @@ export default function ModernRealEstateForm() {
   useEffect(() => {
     const progressBar = document.querySelector('.progress-bar') as HTMLElement
     if (progressBar) {
-      progressBar.style.width = `${(currentStep - 1) * 25}%`
+      progressBar.style.width = `${((currentStep - 1) / (TOTAL_STEPS - 1)) * 100}%`
     }
 
     // Validate current step
     switch (currentStep) {
+      // Adresse et type de bien sont facultatifs : on peut passer l'étape.
       case 1:
-        setIsStepValid(formData.address.length > 0)
+        setIsStepValid(true)
         break
+      // Seul impératif : un moyen de recontacter la personne.
       case 2:
-        setIsStepValid(formData.propertyType !== '')
-        break
-      case 3:
-        setIsStepValid(
-          formData.livingArea !== '' &&
-          formData.landArea !== '' &&
-          formData.floors !== '' &&
-          formData.rooms !== '' &&
-          formData.bedrooms !== ''
-        )
-        break
-      case 4:
-        setIsStepValid(formData.features.length > 0)
-        break
-      case 5:
-        setIsStepValid(
-          formData.contact.gender !== '' &&
-          formData.contact.firstName !== '' &&
-          formData.contact.lastName !== '' &&
-          formData.contact.email !== '' &&
-          formData.contact.phone !== ''
-        )
+        setIsStepValid(checkMinimumContact(formData.contact).ok)
         break
       default:
         setIsStepValid(false)
@@ -230,20 +188,29 @@ export default function ModernRealEstateForm() {
       <div className="mx-auto max-w-4xl">
         <div className="mb-8">
           <div className="flex justify-between mb-2">
-            {stepIcons.map((Icon, index) => (
-              <div
-                key={index}
-                className={`flex h-12 w-12 items-center justify-center rounded-full transition-all duration-300 ${
-                  index + 1 === currentStep
-                    ? 'bg-primary text-white pulse'
-                    : index + 1 < currentStep
-                    ? 'bg-gray-200 text-primary'
-                    : 'bg-gray-200 text-primary'
-                }`}
-              >
-                <Icon className="h-6 w-6" />
-              </div>
-            ))}
+            {stepIcons.map((Icon, index) => {
+              // Une étape déjà passée reste accessible d'un clic.
+              const canGoBack = index + 1 < currentStep && !showFinalMessage && !isSubmitting
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  disabled={!canGoBack}
+                  onClick={() => setCurrentStep(index + 1)}
+                  aria-label={canGoBack ? `Revenir à l'étape : ${STEP_TITLES[index]}` : STEP_TITLES[index]}
+                  title={canGoBack ? `Revenir à : ${STEP_TITLES[index]}` : undefined}
+                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-all duration-300 disabled:cursor-default ${
+                    index + 1 === currentStep
+                      ? 'bg-primary text-white pulse'
+                      : canGoBack
+                      ? 'bg-white text-primary ring-2 ring-primary/30 hover:ring-primary hover:scale-105 cursor-pointer'
+                      : 'bg-gray-200 text-primary'
+                  }`}
+                >
+                  <Icon className="h-6 w-6" />
+                </button>
+              )
+            })}
           </div>
           <div className="h-2 w-full bg-gray-200 rounded-full overflow-hidden">
             <div className="progress-bar h-full bg-primary transition-all duration-500 ease-out" style={{ width: '0%' }}></div>
@@ -252,15 +219,15 @@ export default function ModernRealEstateForm() {
 
         <div className="overflow-hidden rounded-xl bg-white p-6 shadow-lg shadow-primary" onFocusCapture={() => trackFormStart('estimation')}>
           <div className={`slide-in`} key={currentStep}>
-            {/* Step 1: Address */}
+            {/* Step 1: Le bien (adresse + type) */}
             {currentStep === 1 && (
-              <div className="space-y-6">
+              <div className="space-y-8">
                 <h2 className="text-3xl font-bold text-gray-800 fade-in">
-                  Où se situe votre bien ?
+                  Votre bien à estimer
                 </h2>
-                <div className="space-y-4 fade-in">
+                <div className="space-y-3 fade-in">
                   <label htmlFor="address" className="block text-lg font-medium text-gray-700">
-                    Adresse du bien à estimer
+                    Où se situe votre bien ?
                   </label>
                   <div className="relative">
                     <MapPin className="absolute left-3 top-3 h-6 w-6 text-gray-400" />
@@ -269,115 +236,84 @@ export default function ModernRealEstateForm() {
                       type="text"
                       value={formData.address}
                       onChange={(e) => updateFormData('address', e.target.value)}
-                      placeholder="12 rue Saint Denis, 75011 Paris"
+                      placeholder="Adresse ou commune (ex. Le Gosier)"
                       className="w-full rounded-lg border-2 border-gray-200 bg-gray-50 py-3 pl-12 pr-4 text-gray-800 placeholder-gray-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-blue-200 transition-all duration-300"
                     />
+                  </div>
+                </div>
+                <div className="space-y-3 fade-in">
+                  <p className="block text-lg font-medium text-gray-700">
+                    De quel type de bien s'agit-il ?
+                  </p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {[
+                      { id: 'appartement', label: 'Un appartement', icon: Building },
+                      { id: 'maison', label: 'Une maison', icon: Home },
+                      { id: 'terrain', label: 'Un terrain', icon: Map },
+                      { id: 'local commercial', label: 'Un local commercial', icon: Store }
+                    ].map((type) => (
+                      <button
+                        key={type.id}
+                        type="button"
+                        aria-pressed={formData.propertyType === type.id}
+                        onClick={() => updateFormData('propertyType', formData.propertyType === type.id ? '' : type.id)}
+                        className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all duration-300 ${
+                          formData.propertyType === type.id
+                            ? 'border-primary bg-red-50 text-primary'
+                            : 'border-gray-200 text-gray-600 hover:border-red-300 hover:bg-red-50'
+                        }`}
+                      >
+                        <type.icon className="mb-3 h-10 w-10" />
+                        <span className="text-sm md:text-base font-medium text-center">{type.label}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Step 2: Property Type */}
+            {/* Step 2: Contact Information */}
             {currentStep === 2 && (
               <div className="space-y-6">
-                <h2 className="text-3xl font-bold text-gray-800 fade-in">
-                  Quel type de bien souhaitez-vous estimer ?
-                </h2>
-                <div className="grid grid-cols-2 gap-4 fade-in">
-                  {[
-                    { id: 'appartement', label: 'Un appartement', icon: Building },
-                    { id: 'maison', label: 'Une maison', icon: Home },
-                    { id: 'terrain', label: 'Un Terrain', icon: Map },
-                    { id: 'local commercial', label: 'Un local commercial', icon: Store }
-                  ].map((type) => (
-                    <button
-                      key={type.id}
-                      onClick={() => updateFormData('propertyType', type.id)}
-                      className={`flex flex-col items-center justify-center p-6 rounded-xl border-2 transition-all duration-300 ${
-                        formData.propertyType === type.id
-                          ? 'border-primary bg-primary-50 text-primary'
-                          : 'border-gray-200 text-gray-600 hover:border-red-300 hover:bg-red-50'
-                      }`}
-                    >
-                      <type.icon className="mb-4 h-16 w-16" />
-                      <span className="text-lg font-medium">{type.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Step 3: Property Details */}
-            {currentStep === 3 && (
-              <div className="space-y-6">
-                <h2 className="text-3xl font-bold text-gray-800 fade-in">
-                  Détails de votre bien
-                </h2>
-                <div className="grid grid-cols-2 gap-4 fade-in">
-                  {[
-                    { id: 'livingArea', label: 'Surface habitable', unit: 'm²' },
-                    { id: 'landArea', label: 'Surface du terrain', unit: 'm²' },
-                    { id: 'floors', label: 'Nombre de niveaux' },
-                    { id: 'rooms', label: 'Nombre de pièces' },
-                    { id: 'bedrooms', label: 'Nombre de chambres' }
-                  ].map((field) => (
-                    <div key={field.id} className="space-y-2">
-                      <label htmlFor={field.id} className="block text-sm font-medium text-gray-700">
-                        {field.label}
-                      </label>
-                      <div className="flex items-center">
-                        <input
-                          id={field.id}
-                          type="number"
-                          value={formData[field.id as keyof typeof formData] as string}
-                          onChange={(e) => updateFormData(field.id, e.target.value)}
-                          className="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-gray-800 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-300"
-                        />
-                        {field.unit && (
-                          <span className="ml-2 text-sm text-gray-500">{field.unit}</span>
+                {/* Récapitulatif du bien, modifiable en un clic */}
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 fade-in">
+                  <div className="flex items-center gap-3 min-w-0 text-sm">
+                    <Home className="h-5 w-5 text-primary shrink-0" />
+                    {formData.propertyType || formData.address.trim() ? (
+                      <span className="min-w-0 break-words text-gray-700">
+                        {formData.propertyType && (
+                          <strong className="font-semibold text-gray-900">{PROPERTY_LABELS[formData.propertyType]}</strong>
                         )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Step 4: Features */}
-            {currentStep === 4 && (
-              <div className="space-y-6">
-                <h2 className="text-3xl font-bold text-gray-800 fade-in">
-                  Caractéristiques spécifiques
-                </h2>
-                <div className="grid grid-cols-2 gap-4 fade-in">
-                  {['Terrasse', 'Parking', 'Garage', 'Piscine', 'Aucun'].map((feature) => (
+                        {formData.propertyType && formData.address.trim() && ' · '}
+                        {formData.address.trim()}
+                      </span>
+                    ) : (
+                      <span className="text-gray-500">Adresse et type de bien non précisés</span>
+                    )}
+                  </div>
+                  {!showFinalMessage && (
                     <button
-                      key={feature}
-                      onClick={() => toggleFeature(feature)}
-                      className={`py-4 rounded-lg border-2 transition-all duration-300 ${
-                        formData.features.includes(feature)
-                          ? 'border-primary bg-red-100 text-primary'
-                          : 'border-gray-200 text-gray-600 hover:border-primary hover:bg-red-50'
-                      }`}
+                      type="button"
+                      onClick={handleBack}
+                      disabled={isSubmitting}
+                      className="shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-primary hover:bg-red-50 transition-colors"
                     >
-                      {feature}
+                      <Pencil className="h-4 w-4" />
+                      {formData.propertyType || formData.address.trim() ? 'Modifier' : 'Compléter'}
                     </button>
-                  ))}
+                  )}
                 </div>
-              </div>
-            )}
-
-            {/* Step 5: Contact Information */}
-            {currentStep === 5 && (
-              <div className="space-y-6">
                 <div className="text-center fade-in">
                   <h2 className="text-3xl font-bold text-gray-800">
-                    Votre estimation est prête !
+                    Votre estimation prend forme !
                   </h2>
-                  <p className="mt-2 text-gray-600">
-                    Renseignez ces informations pour recevoir votre estimation.
+                  <p className="mt-4 text-gray-700 leading-relaxed max-w-3xl mx-auto">
+                    Nous disposons des premiers éléments pour débuter votre estimation. Renseignez vos coordonnées,
+                    Élise Buil vous contactera sous 24&nbsp;h pour recueillir les informations complémentaires et
+                    affiner la valeur de votre bien.
                   </p>
                 </div>
+                <hr className="border-gray-200" />
                 <div className="space-y-4 fade-in">
                   <div className="flex justify-center gap-4">
                     {['monsieur', 'madame'].map((gender) => (
@@ -409,7 +345,13 @@ export default function ModernRealEstateForm() {
                       placeholder: '07 89 78 65 89',
                       type: 'tel'
                     }
-                  ].map((field) => (
+                  ].map((field) => {
+                    const highlight = showMissing && (
+                      ((field.id === 'firstName' || field.id === 'lastName') && contactCheck.nameMissing) ||
+                      ((field.id === 'email' || field.id === 'phone') && contactCheck.reachMissing) ||
+                      (field.id === 'email' && contactCheck.emailInvalid)
+                    )
+                    return (
                     <div key={field.id} className="space-y-2">
                       <label htmlFor={field.id} className="block text-sm font-medium text-gray-700">
                         {field.label}
@@ -420,10 +362,16 @@ export default function ModernRealEstateForm() {
                         value={formData.contact[field.id as keyof typeof formData.contact]}
                         onChange={(e) => updateContactData(field.id, e.target.value)}
                         placeholder={field.placeholder}
-                        className="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-gray-800 placeholder-gray-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-300"
+                        className={`w-full rounded-lg border px-4 py-2 text-gray-800 placeholder-gray-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary transition-all duration-300 ${
+                          highlight ? 'border-amber-400 bg-amber-50/60' : 'border-gray-200 bg-gray-50'
+                        }`}
                       />
                     </div>
-                  ))}
+                    )
+                  })}
+                  <p className="text-xs text-gray-500">
+                    Le minimum pour valider : votre prénom ou votre nom, et un email ou un téléphone.
+                  </p>
                 </div>
               </div>
             )}
@@ -445,35 +393,47 @@ export default function ModernRealEstateForm() {
             </div>
           )}
 
-          {!showFinalMessage && (
-            <div className="mt-8 flex justify-between fade-in">
-              {currentStep > 1 && (
-                <button
-                  onClick={handleBack}
-                  className="flex items-center px-6 py-2 rounded-lg bg-gray-100 text-gray-600 transition-all duration-300 hover:bg-gray-200"
-                >
-                  <ChevronLeft className="mr-2 h-5 w-5" />
-                  Retour
-                </button>
-              )}
+          {!showFinalMessage && currentStep < TOTAL_STEPS && (
+            <div className="mt-8 flex justify-end fade-in">
               <button
-                onClick={currentStep === 5 ? handleSubmit : handleNext}
-                disabled={!isStepValid || isSubmitting}
-                className={`ml-auto flex items-center px-6 py-2 rounded-lg transition-all duration-300 ${
-                  isStepValid && !isSubmitting ? 'bg-primary text-white hover:bg-black' : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                }`}
+                onClick={handleNext}
+                className="flex items-center px-6 py-2 rounded-lg bg-primary text-white hover:bg-black transition-all duration-300"
               >
-                {isSubmitting ? 'Envoi en cours…' : currentStep === 5 ? "Recevoir mon estimation" : 'Étape suivante'}
-                {isStepValid && !isSubmitting ? (
-                  <ArrowRight className="ml-2 h-5 w-5" />
-                ) : isSubmitting ? null : (
-                  <Lock className="ml-2 h-5 w-5" />
-                )}
+                {formData.address.trim() || formData.propertyType ? 'Étape suivante' : 'Passer cette étape'}
+                <ArrowRight className="ml-2 h-5 w-5" />
               </button>
             </div>
           )}
 
-          <p className="mt-6 text-center text-[11px] text-gray-400">
+          {!showFinalMessage && currentStep === TOTAL_STEPS && (
+            <div className="mt-8 fade-in">
+              {showMissing && !contactCheck.ok && (
+                <p
+                  role="alert"
+                  className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                >
+                  <Info className="h-4 w-4 mt-0.5 shrink-0" />
+                  {contactCheck.message}
+                </p>
+              )}
+              <button
+                onClick={handleSubmit}
+                disabled={isSubmitting}
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 rounded-xl text-lg font-semibold bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-70 disabled:cursor-wait transition-all duration-300"
+              >
+                {isSubmitting ? 'Envoi en cours…' : 'Être recontacté pour mon estimation'}
+              </button>
+              <button
+                onClick={handleBack}
+                className="mt-4 mx-auto flex items-center text-sm text-gray-500 hover:text-gray-800 transition-colors"
+              >
+                <ChevronLeft className="mr-1 h-4 w-4" />
+                Retour
+              </button>
+            </div>
+          )}
+
+          <p className="mt-6 text-center text-sm text-gray-500">
             Vos informations sont utilisées uniquement pour répondre à votre demande.
           </p>
         </div>

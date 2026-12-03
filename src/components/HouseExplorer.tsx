@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Helmet } from 'react-helmet-async';
 import { Search, Heart, MapPin, Bed, Bath, Maximize, SlidersHorizontal, ChevronDown, Home as HomeIcon } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -78,6 +78,13 @@ export default function HouseExplorer() {
   const [showFilters, setShowFilters] = useState(false)
   const [sortBy, setSortBy] = useState('newest')
   const lastSearchRef = useRef('')
+
+  // Biens dont la photo de couverture est prête (chargée, en erreur ou absente).
+  // Un bien n'est affiché que lorsque sa photo est prête : pas de carré gris.
+  const [readyIds, setReadyIds] = useState<ReadonlySet<string>>(() => new Set())
+  const markReady = useCallback((id: string) => {
+    setReadyIds(prev => (prev.has(id) ? prev : new Set(prev).add(id)))
+  }, [])
 
   useEffect(() => {
     // Fetch data from Firestore
@@ -333,6 +340,14 @@ export default function HouseExplorer() {
   const conditions = ['all', 'disponible', 'sous compromis', 'vendu', 'sous offre'] as const;
 
 
+
+  // Les biens apparaissent dans l'ordre du tri : le n-ième n'est affiché que
+  // lorsque les photos des précédents sont prêtes (pas de saut de mise en page).
+  let revealedCount = 0
+  while (revealedCount < filteredHouses.length && readyIds.has(filteredHouses[revealedCount].id)) {
+    revealedCount++
+  }
+
   return (
     <div className="min-h-screen bg-neutral-50 p-4 md:p-8 pb-32">
       <Helmet>
@@ -525,32 +540,7 @@ export default function HouseExplorer() {
         </div>
 
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="bg-white rounded-2xl overflow-hidden border border-gray-100 flex flex-col h-[420px] shadow-sm animate-pulse">
-                <div className="h-64 bg-slate-200/80 w-full relative flex items-center justify-center">
-                  <div className="absolute top-4 left-4 flex gap-2">
-                    <div className="h-6 w-20 bg-slate-300 rounded-full" />
-                    <div className="h-6 w-16 bg-slate-300 rounded-full" />
-                  </div>
-                </div>
-                <div className="p-6 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between items-start mb-3 gap-4">
-                      <div className="h-6 bg-slate-200 rounded-lg w-2/3" />
-                      <div className="h-6 bg-slate-200 rounded-lg w-1/4" />
-                    </div>
-                    <div className="h-4 bg-slate-200 rounded-lg w-1/2" />
-                  </div>
-                  <div className="border-t border-gray-100 pt-4 flex gap-4">
-                    <div className="h-5 bg-slate-200 rounded w-16" />
-                    <div className="h-5 bg-slate-200 rounded w-16" />
-                    <div className="h-5 bg-slate-200 rounded w-16" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <ListingsLoader />
         ) : filteredHouses.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-2xl border border-gray-100 shadow-sm">
             <Search className="mx-auto h-12 w-12 text-gray-300 mb-4" />
@@ -566,11 +556,21 @@ export default function HouseExplorer() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredHouses.map((house, index) => (
-              <HouseCard key={house.id} house={house} priority={index === 0} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {filteredHouses.map((house, index) => (
+                <HouseCard
+                  key={house.id}
+                  house={house}
+                  priority={index === 0}
+                  visible={index < revealedCount}
+                  shouldLoad={index < revealedCount + PRELOAD_AHEAD}
+                  onReady={markReady}
+                />
+              ))}
+            </div>
+            {revealedCount < filteredHouses.length && <ListingsLoader compact={revealedCount > 0} />}
+          </>
         )}
 
       </div>
@@ -578,9 +578,47 @@ export default function HouseExplorer() {
   );
 }
 
-const HouseCard = ({ house, priority = false }: { house: House; priority?: boolean }) => {
+/** Nombre de photos téléchargées en avance, au-delà des biens déjà affichés. */
+const PRELOAD_AHEAD = 6;
+/** Une photo très lente ne doit pas bloquer l'affichage des biens suivants. */
+const SLOW_IMAGE_TIMEOUT_MS = 8000;
+
+const ListingsLoader = ({ compact = false }: { compact?: boolean }) => (
+  <div
+    className={`flex flex-col items-center justify-center gap-3 text-gray-400 ${compact ? 'py-10' : 'py-24'}`}
+    role="status"
+    aria-live="polite"
+  >
+    <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+    <span className="text-sm font-medium">Chargement des biens…</span>
+  </div>
+);
+
+type HouseCardProps = {
+  house: House;
+  priority?: boolean;
+  /** Le bien est affiché (sa photo et celles des biens précédents sont prêtes). */
+  visible: boolean;
+  /** La photo peut commencer à se télécharger (carte encore masquée si besoin). */
+  shouldLoad: boolean;
+  onReady: (id: string) => void;
+};
+
+const HouseCard = ({ house, priority = false, visible, shouldLoad, onReady }: HouseCardProps) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
+  const imageUrl = getListingCoverImage(house);
+  const hasImage = Boolean(imageUrl) && !hasError;
+
+  useEffect(() => {
+    if (!shouldLoad) return;
+    if (!hasImage || isLoaded) {
+      onReady(house.id);
+      return;
+    }
+    const timer = window.setTimeout(() => onReady(house.id), SLOW_IMAGE_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [shouldLoad, hasImage, isLoaded, house.id, onReady]);
 
   const getConditionStyle = (condition: House['condition']) => {
     switch (condition) {
@@ -614,25 +652,24 @@ const HouseCard = ({ house, priority = false }: { house: House; priority?: boole
     }
   };
 
-  const imageUrl = getListingCoverImage(house);
-
   return (
     <Link
       to={`/house/${house.id}`}
-      className="group relative bg-white rounded-2xl overflow-hidden hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] transition-all duration-500 flex flex-col border border-gray-100 hover:border-gray-200"
+      aria-hidden={!visible || undefined}
+      className={`${visible ? 'animate-card-in motion-reduce:animate-none' : 'hidden'} group relative bg-white rounded-2xl overflow-hidden hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] transition-all duration-500 flex flex-col border border-gray-100 hover:border-gray-200`}
     >
       {/* Image Section */}
       <div className="relative h-64 overflow-hidden bg-slate-100 w-full">
-        {/* Placeholder / Shimmer while loading */}
-        {!isLoaded && (
+        {/* Ne s'affiche que si la photo dépasse le délai de garde-fou */}
+        {hasImage && !isLoaded && (
           <div className="absolute inset-0 bg-gradient-to-tr from-slate-100 via-slate-200/70 to-slate-100 animate-pulse flex items-center justify-center">
             <HomeIcon className="w-10 h-10 text-slate-300/80" />
           </div>
         )}
 
-        {imageUrl && !hasError ? (
-          <SmartImage
-            src={imageUrl}
+        {hasImage ? (
+          shouldLoad && <SmartImage
+            src={imageUrl!}
             sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
             alt={house.title}
             width={1200}
@@ -640,14 +677,13 @@ const HouseCard = ({ house, priority = false }: { house: House; priority?: boole
             className={`w-full h-full object-cover group-hover:scale-105 transition-all duration-700 ease-out ${
               isLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
             }`}
-            loading={priority ? 'eager' : 'lazy'}
+            // La carte reste masquée (display: none) tant que la photo n'est pas
+            // prête : un chargement « lazy » n'y démarrerait jamais.
+            loading="eager"
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
             onLoad={() => setIsLoaded(true)}
-            onError={() => {
-              setHasError(true);
-              setIsLoaded(true);
-            }}
+            onError={() => setHasError(true)}
           />
         ) : (
           <div className="w-full h-full bg-slate-100 flex items-center justify-center text-slate-400">

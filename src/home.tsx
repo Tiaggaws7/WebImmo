@@ -10,6 +10,7 @@ import { MapPin, Search, Phone, CheckCircle2, ChevronDown, ArrowRight, Home as H
 import reviewsData from "./data/reviews.json";
 import heroManifest from './lib/heroManifest.json'
 import SmartImage from './components/SmartImage'
+import QuickEstimateForm from './components/QuickEstimateForm'
 
 /**
  * Le hero actuel est également disponible en local, en AVIF et WebP
@@ -257,8 +258,8 @@ function Home() {
             <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/25 to-black/20" />
           </div>
 
-          <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-3xl">
+          <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] lg:gap-8 xl:gap-14 lg:items-center">
+            <div className="max-w-3xl min-w-0">
               {/* Reviews Widget */}
               <div
                 onClick={scrollToReviews}
@@ -386,6 +387,30 @@ function Home() {
                 </button>
               </div>
             </div>
+
+            {/* Encart estimation : à droite sur ordinateur, sous la recherche sur mobile */}
+            <aside
+              aria-labelledby="hero-estimate-title"
+              className="mt-10 lg:mt-0 bg-white/95 backdrop-blur-md rounded-[1.5rem] shadow-2xl border border-white/60 p-6 xl:p-7"
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className="relative shrink-0">
+                  <ProfilePicture
+                    sizes="56px"
+                    className="w-14 h-14 rounded-full object-cover object-top ring-4 ring-red-50"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <h2 id="hero-estimate-title" className="text-xl font-extrabold text-gray-900 leading-tight">
+                    Combien vaut votre bien ?
+                  </h2>
+                </div>
+              </div>
+              <p className="text-sm text-gray-600 mb-4">
+                Laissez vos coordonnées, je vous recontacte personnellement sous 24&nbsp;h.
+              </p>
+              <QuickEstimateForm form="estimation_accueil" />
+            </aside>
           </div>
         </section>
 

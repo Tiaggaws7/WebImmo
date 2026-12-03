@@ -105,6 +105,10 @@ type AnalyticsData = {
   languages: CountItem[];
   events: CountItem[];
   emailsByForm: CountItem[];
+  /** Absents des statistiques antérieures à leur mise en place. */
+  formStartsByForm?: CountItem[];
+  formSubmitsByForm?: CountItem[];
+  popupShownByPath?: CountItem[];
   searches: CountItem[];
   pageEngagement: PageEngagement[];
   recentEvents: RecentEvent[];
@@ -163,6 +167,8 @@ const EVENT_LABELS: Record<string, string> = {
   email_sent: 'Email envoyé',
   email_error: 'Échec email',
   whatsapp_click: 'WhatsApp',
+  estimate_popup_shown: 'Pop-up estimation affiché',
+  estimate_popup_closed: 'Pop-up estimation fermé',
   phone_click: 'Appel téléphone',
   email_click: 'Clic email',
   outbound_click: 'Lien sortant',
@@ -331,7 +337,66 @@ function formatForm(form: string): string {
   if (form === 'vendre') return 'Vente';
   if (form === 'estimation') return 'Estimation';
   if (form === 'contact') return 'Contact';
+  if (form === 'estimation_popup') return 'Pop-up estimation';
+  if (form === 'estimation_accueil') return 'Encart accueil';
   return form ? form.charAt(0).toUpperCase() + form.slice(1) : 'Demande';
+}
+
+function formatRate(part: number, total: number): string {
+  if (!total) return '—';
+  const rate = (part / total) * 100;
+  return `${rate.toLocaleString('fr-FR', { maximumFractionDigits: rate < 10 ? 1 : 0 })} %`;
+}
+
+function countOf(items: CountItem[] | undefined, key: string): number {
+  return items?.find((item) => item.key === key)?.count || 0;
+}
+
+/** Tableau comparatif : formulaires commencés / envoyés, par formulaire. */
+function FormComparisonTable({ starts, submits }: { starts: CountItem[]; submits: CountItem[] }) {
+  const forms = Array.from(new Set([...starts, ...submits].map((item) => item.key)))
+    .map((form) => ({ form, started: countOf(starts, form), sent: countOf(submits, form) }))
+    .sort((a, b) => b.sent - a.sent || b.started - a.started);
+
+  if (!forms.length) {
+    return <p className="text-sm text-gray-500">Aucun formulaire utilisé sur cette période.</p>;
+  }
+
+  const maxSent = Math.max(...forms.map((row) => row.sent), 1);
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-[11px] uppercase tracking-wide text-gray-400">
+            <th className="font-semibold pb-2 pr-3">Formulaire</th>
+            <th className="font-semibold pb-2 px-3 text-right">Commencés</th>
+            <th className="font-semibold pb-2 px-3 text-right">Envoyés</th>
+            <th className="font-semibold pb-2 pl-3 text-right" title="Part des formulaires commencés qui ont été envoyés">
+              Finalisation
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {forms.map((row) => (
+            <tr key={row.form}>
+              <td className="py-2.5 pr-3">
+                <span className="font-medium text-gray-800">{formatForm(row.form)}</span>
+                <div className="mt-1 h-1.5 bg-gray-100 rounded-full overflow-hidden max-w-[180px]">
+                  <div
+                    className="h-full bg-emerald-500 rounded-full"
+                    style={{ width: `${Math.max(2, (row.sent / maxSent) * 100)}%` }}
+                  />
+                </div>
+              </td>
+              <td className="py-2.5 px-3 text-right tabular-nums text-gray-600">{formatNumber(row.started)}</td>
+              <td className="py-2.5 px-3 text-right tabular-nums font-bold text-gray-900">{formatNumber(row.sent)}</td>
+              <td className="py-2.5 pl-3 text-right tabular-nums text-gray-600">{formatRate(row.sent, row.started)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function formatFilterValue(key: string, value: string): string {
@@ -1205,6 +1270,73 @@ export default function AdminAnalytics({ houses }: { houses: House[] }) {
             <p className="mt-3 text-xs text-gray-400">
               Le détail des emails est conservé 90 jours. Les compteurs et le graphique restent disponibles
               pour les périodes plus anciennes.
+            </p>
+          </Section>
+
+          <Section
+            title="Pop-up et encart d’estimation"
+            subtitle="Demandes rapides « estimer / vendre mon bien » : ce qui convertit le mieux"
+          >
+            {(() => {
+              const popupSent = countOf(data.formSubmitsByForm, 'estimation_popup');
+              const homeSent = countOf(data.formSubmitsByForm, 'estimation_accueil');
+              const homeViews = countOf(data.pages, '/');
+              return (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                  <div className="rounded-lg bg-gray-50 p-3">
+                    <span className="text-gray-500">Pop-up affiché</span>
+                    <p className="text-lg font-bold text-gray-900 tabular-nums">{formatNumber(totals.popupShown)}</p>
+                    <p className="text-xs text-gray-400">Après 12 s sur le site</p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50 p-3">
+                    <span className="text-emerald-700">Demandes via le pop-up</span>
+                    <p className="text-lg font-bold text-emerald-700 tabular-nums">{formatNumber(popupSent)}</p>
+                    <p className="text-xs text-emerald-700/70">
+                      {formatRate(popupSent, totals.popupShown || 0)} des affichages
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 p-3">
+                    <span className="text-gray-500">Pop-up fermé</span>
+                    <p className="text-lg font-bold text-gray-900 tabular-nums">{formatNumber(totals.popupClosed)}</p>
+                    <p className="text-xs text-gray-400">
+                      {formatRate(totals.popupClosed || 0, totals.popupShown || 0)} des affichages
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50 p-3">
+                    <span className="text-emerald-700">Demandes via l’encart accueil</span>
+                    <p className="text-lg font-bold text-emerald-700 tabular-nums">{formatNumber(homeSent)}</p>
+                    <p className="text-xs text-emerald-700/70">
+                      {formatRate(homeSent, homeViews)} des visites de l’accueil
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="grid gap-6 lg:grid-cols-2 mt-6">
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">
+                  Comparatif de tous les formulaires
+                </h4>
+                <FormComparisonTable
+                  starts={data.formStartsByForm || []}
+                  submits={data.formSubmitsByForm || []}
+                />
+              </div>
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">
+                  Pages où le pop-up est apparu
+                </h4>
+                <BarList
+                  items={(data.popupShownByPath || []).slice(0, 8)}
+                  formatKey={(key) => pageLabel(key, housesById)}
+                  empty="Le pop-up n’est pas encore apparu sur cette période."
+                />
+              </div>
+            </div>
+            <p className="mt-4 text-xs text-gray-400">
+              Ces compteurs démarrent à la mise en ligne du pop-up et de l’encart : les périodes plus
+              anciennes restent vides.
             </p>
           </Section>
 

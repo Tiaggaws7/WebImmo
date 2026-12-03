@@ -46,6 +46,8 @@ const ALLOWED_EVENTS = new Set([
   "gallery_open",
   "qr_download",
   "virtual_tour_open",
+  "estimate_popup_shown",
+  "estimate_popup_closed",
 ]);
 
 const ALLOWED_META_KEYS = new Set([
@@ -86,6 +88,8 @@ const COUNTER_FOR_EVENT: Record<string, string> = {
   qr_download: "qrDownloads",
   virtual_tour_open: "virtualTourOpens",
   scroll_depth: "scrollEvents",
+  estimate_popup_shown: "popupShown",
+  estimate_popup_closed: "popupClosed",
 };
 
 const NUMBER_FIELDS = [
@@ -109,6 +113,8 @@ const NUMBER_FIELDS = [
   "qrDownloads",
   "virtualTourOpens",
   "scrollEvents",
+  "popupShown",
+  "popupClosed",
 ];
 
 const MAP_FIELDS = [
@@ -129,6 +135,9 @@ const MAP_FIELDS = [
   "pathDwellCount",
   "pathScroll",
   "pathScrollCount",
+  "formStartsByForm",
+  "formSubmitsByForm",
+  "popupShownByPath",
 ];
 
 type TrackPayload = {
@@ -636,6 +645,16 @@ async function recordEvent(payload: TrackPayload, userAgent: string): Promise<vo
     if (eventName === "email_sent" && meta.form) {
       addDimension("emailsByForm", String(meta.form));
     }
+    // Comparaison des formulaires : commencés / envoyés, par formulaire.
+    if (eventName === "form_start" && meta.form) {
+      addDimension("formStartsByForm", String(meta.form));
+    }
+    if (eventName === "form_submit" && meta.form) {
+      addDimension("formSubmitsByForm", String(meta.form));
+    }
+    if (eventName === "estimate_popup_shown") {
+      addDimension("popupShownByPath", path);
+    }
     if (eventName === "page_leave") {
       const dwellMs = Number(meta.dwellMs || 0);
       const maxScroll = Number(meta.maxScroll || 0);
@@ -1074,6 +1093,9 @@ export const analytics = onRequest(
         languages: top(mergeMap(dailyRows, "languages"), 10),
         events: top(mergeMap(dailyRows, "eventsByName"), 30),
         emailsByForm: top(mergeMap(dailyRows, "emailsByForm"), 10),
+        formStartsByForm: top(mergeMap(dailyRows, "formStartsByForm"), 20),
+        formSubmitsByForm: top(mergeMap(dailyRows, "formSubmitsByForm"), 20),
+        popupShownByPath: top(mergeMap(dailyRows, "popupShownByPath"), 15),
         searches: top(mergeMap(dailyRows, "searchesByFilter"), 15),
         pageEngagement,
         recentEvents,
