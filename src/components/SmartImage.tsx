@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import type { ImgHTMLAttributes } from 'react';
-import { IMAGE_WIDTHS, optimizedSrcSet, optimizedUrl, storagePathOf } from '../lib/imageUrl';
+import {
+  IMAGE_WIDTHS,
+  hasVariants,
+  optimizedSrcSet,
+  optimizedUrl,
+  storagePathOf,
+  variantSrcSet,
+} from '../lib/imageUrl';
 
 type SmartImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'srcSet' | 'sizes'> & {
   src: string;
@@ -16,9 +23,9 @@ type SmartImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'srcSet' | 'siz
  *
  * - `<picture className="contents">` : le navigateur choisit AVIF s'il le supporte, sinon WebP, et
  *   la bonne largeur d'après `sizes` (aucun octet de trop sur mobile).
- * - Repli automatique sur l'URL d'origine si `/api/img` répond une erreur
- *   (fonction non déployée, indisponible, photo introuvable) : l'image
- *   s'affiche toujours.
+ * - Photos d'annonces : la variante AVIF déjà stockée est servie directement.
+ * - Replis automatiques en cas d'erreur : variante pas encore préparée →
+ *   `/api/img` → URL d'origine. L'image s'affiche toujours.
  * - Les images qui ne viennent pas de Firebase Storage restent de simples <img>.
  */
 export default function SmartImage({
@@ -29,10 +36,14 @@ export default function SmartImage({
   onError,
   ...rest
 }: SmartImageProps) {
-  const [failed, setFailed] = useState(false);
+  // Nombre d'échecs pour cette photo : repart de zéro quand `src` change.
+  const [failure, setFailure] = useState({ src, count: 0 });
+  const failures = failure.src === src ? failure.count : 0;
   const path = storagePathOf(src);
+  const useVariants = path !== null && failures === 0 && hasVariants(path);
+  const useOriginal = !path || failures >= (hasVariants(path) ? 2 : 1);
 
-  if (!path || failed) {
+  if (useOriginal) {
     return <img src={src} alt={alt} onError={onError} {...rest} />;
   }
 
@@ -40,14 +51,18 @@ export default function SmartImage({
   const fallbackWidth = widths[Math.min(2, widths.length - 1)];
 
   return (
-    <picture className="contents">
-      <source type="image/avif" srcSet={optimizedSrcSet(path, 'avif', widths)} sizes={sizes} />
+    <picture className="contents" key={`${src}-${failures}`}>
+      <source
+        type="image/avif"
+        srcSet={useVariants ? variantSrcSet(path, widths) : optimizedSrcSet(path, 'avif', widths)}
+        sizes={sizes}
+      />
       <img
         src={optimizedUrl(path, fallbackWidth, 'webp')}
         srcSet={optimizedSrcSet(path, 'webp', widths)}
         sizes={sizes}
         alt={alt}
-        onError={() => setFailed(true)}
+        onError={() => setFailure({ src, count: failures + 1 })}
         {...rest}
       />
     </picture>

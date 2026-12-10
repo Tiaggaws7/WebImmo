@@ -162,7 +162,7 @@ const RealWhoAmI: React.FC = () => {
               </h2>
               <div className="w-20 h-1.5 bg-primary mb-10 rounded-full"></div>
               <p className="text-gray-600 text-lg md:text-xl leading-relaxed font-light max-w-xl">
-                Issue d'une formation juridique en droit immobilier, je vous propose un accompagnement spécialisé dans la concrétisation de vos projets immobiliers, notamment en proposant la rédaction du compromis de vente en collaboration avec votre notaire , vous faisant ainsi bénéficier d'un temps précieux.
+                Forte d’une formation juridique en droit immobilier, je vous propose un accompagnement personnalisé et spécialisé à chaque étape de votre projet. Mon expertise me permet de vous apporter des conseils juridiques éclairés, de vous accompagner dans vos démarches et d’assurer une coordination étroite avec votre notaire, afin de faciliter et de sécuriser votre transaction immobilière en toute sérénité.
               </p>
             </div>
 

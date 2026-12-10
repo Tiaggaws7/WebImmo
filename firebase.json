@@ -148,6 +148,10 @@
         "function": "img"
       },
       {
+        "source": "/api/variants",
+        "function": "prepareVariants"
+      },
+      {
         "source": "/api/listings",
         "function": "listings"
       },

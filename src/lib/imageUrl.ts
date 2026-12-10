@@ -46,13 +46,46 @@ export function optimizedSrcSet(
   return widths.map((width) => `${optimizedUrl(path, width, format)} ${width}w`).join(', ');
 }
 
+/**
+ * Variantes AVIF des photos d'annonces, fabriquées une fois pour toutes dans
+ * Storage (voir `functions/src/variants.ts`) : aucune conversion à attendre.
+ * Les largeurs et le chemin doivent rester identiques à ceux de la fonction.
+ */
+export const VARIANT_WIDTHS = [320, 640, 960, 1280, 1600] as const;
+
+const VARIANT_BASE = 'https://firebasestorage.googleapis.com/v0/b/webimmo-6189a.firebasestorage.app/o/';
+
+export function hasVariants(path: string): boolean {
+  return path.startsWith('houses/') && !path.startsWith('houses/variants/');
+}
+
+export function variantPath(path: string, width: number): string {
+  return `houses/variants/${path.slice('houses/'.length)}/${width}.avif`;
+}
+
+/** `srcset` des variantes stockées, limité aux largeurs voulues quand c'est possible. */
+export function variantSrcSet(path: string, widths: readonly number[] = VARIANT_WIDTHS): string {
+  const wanted = VARIANT_WIDTHS.filter((width) => widths.includes(width));
+  // Demande précise (miniatures) : on la respecte ; sinon toutes les variantes.
+  const list = widths.every((width) => (VARIANT_WIDTHS as readonly number[]).includes(width))
+    ? wanted
+    : VARIANT_WIDTHS;
+  return list
+    .map((width) => `${VARIANT_BASE}${encodeURIComponent(variantPath(path, width))}?alt=media ${width}w`)
+    .join(', ');
+}
+
+/** `srcset` AVIF que `<SmartImage>` demandera en premier (pour les préchargements). */
+export function preferredAvifSrcSet(path: string): string {
+  return hasVariants(path) ? variantSrcSet(path) : optimizedSrcSet(path, 'avif');
+}
+
 /** Largeurs réellement demandées par les cartes et la fiche selon l'écran. */
 const WARM_WIDTHS = [480, 640, 800, 960, 1280] as const;
 
 /**
- * Préchauffe le cache de `/api/img` pour une photo : le CDN garde ensuite chaque
- * variante un an, le premier visiteur ne paie donc jamais la conversion.
- * À appeler juste après un téléversement depuis l'administration (sans attendre).
+ * Préchauffe le cache de `/api/img` pour une photo qui n'a pas de variantes
+ * stockées (image d'accueil). À appeler juste après un téléversement depuis l'administration (sans attendre).
  */
 export function warmImage(url: string): void {
   const path = storagePathOf(url);

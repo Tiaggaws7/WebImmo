@@ -396,8 +396,8 @@ function Home() {
               <div className="flex items-center gap-3 mb-4">
                 <div className="relative shrink-0">
                   <ProfilePicture
-                    sizes="56px"
-                    className="w-14 h-14 rounded-full object-cover object-top ring-4 ring-red-50"
+                    variant="avatar"
+                    className="w-14 h-14 rounded-full object-cover ring-4 ring-red-50"
                   />
                 </div>
                 <div className="min-w-0">
@@ -520,7 +520,7 @@ function Home() {
                     Riche d’une forte expérience dans le secteur de l’immobilier, je mets mon expertise à votre service pour vous accompagner dans toutes vos démarches liées à la vente de votre bien. Je mets un point d’honneur à développer une véritable relation basée sur l’écoute et le respect de vos besoins.
                   </p>
                   <p>
-                    Issue d'une formation juridique en droit immobilier, je vous propose un accompagnement spécialisé dans la concrétisation de vos projets immobiliers, notamment en proposant la rédaction du compromis de vente en collaboration avec votre notaire , vous faisant ainsi bénéficier d'un temps précieux.
+                    Forte d’une formation juridique en droit immobilier, je vous propose un accompagnement personnalisé et spécialisé à chaque étape de votre projet. Mon expertise me permet de vous apporter des conseils juridiques éclairés, de vous accompagner dans vos démarches et d’assurer une coordination étroite avec votre notaire, afin de faciliter et de sécuriser votre transaction immobilière en toute sérénité.
                   </p>
                   <p>
                     Mon service de vente immobilière se distingue par une approche unique alliant expertise juridique et authentique relation d’échanges.

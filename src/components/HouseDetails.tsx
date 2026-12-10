@@ -14,7 +14,7 @@ import { getListingCoverImage } from "../lib/coverImage"
 import { trackEvent } from "../lib/tracking"
 import ProfilePicture from './ProfilePicture'
 import SmartImage from './SmartImage'
-import { optimizedSrcSet, storagePathOf } from '../lib/imageUrl'
+import { preferredAvifSrcSet, storagePathOf } from '../lib/imageUrl'
 import { Helmet } from "react-helmet-async"
 
 const HouseDetails: React.FC = () => {
@@ -113,7 +113,7 @@ const HouseDetails: React.FC = () => {
           const path = storagePathOf(url);
           if (path) {
             img.sizes = '100vw';
-            img.srcset = optimizedSrcSet(path, 'avif');
+            img.srcset = preferredAvifSrcSet(path);
           }
           img.src = url;
         });
@@ -686,7 +686,7 @@ const HouseDetails: React.FC = () => {
               {/* Agent Card */}
               <div className="bg-white border border-gray-100 rounded-2xl shadow-lg p-6 flex flex-col items-center text-center">
                 <div className="w-24 h-24 rounded-full overflow-hidden mb-4 ring-4 ring-gray-50 shadow-inner bg-slate-100 flex items-center justify-center">
-                  <ProfilePicture className="w-full h-full object-cover" sizes="96px" />
+                  <ProfilePicture variant="avatar" className="w-full h-full object-cover" />
                 </div>
                 <h3 className="text-xl font-bold text-gray-900">Elise BUIL</h3>
                 <p className="text-[11px] text-gray-500 uppercase tracking-widest font-semibold mb-6">Accompagnement Commercial, Administratif et Juridique</p>

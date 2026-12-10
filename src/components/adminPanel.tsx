@@ -17,6 +17,7 @@ import { signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'firebas
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import imageCompression from 'browser-image-compression';
 import { warmImage } from '../lib/imageUrl';
+import { prepareImages } from '../lib/prepareImages';
 
 /**
  * Les fichiers portent un timestamp dans leur nom (jamais réécrits) : le
@@ -149,6 +150,40 @@ const AdminPanel: React.FC = () => {
     }
   };
 
+  // Préparation des versions légères des photos (voir lib/prepareImages.ts) :
+  // à la connexion (rattrape les photos anciennes) et après chaque enregistrement.
+  const [imageStatus, setImageStatus] = useState('');
+  const preparingRef = useRef(false);
+  const prepareAgainRef = useRef(false);
+
+  const preparePhotos = async () => {
+    if (preparingRef.current) {
+      prepareAgainRef.current = true;
+      return;
+    }
+    preparingRef.current = true;
+    try {
+      do {
+        prepareAgainRef.current = false;
+        // Affiché tout de suite : la première réponse peut prendre 30 secondes.
+        setImageStatus('Préparation des photos en cours. Gardez cette page ouverte.');
+        await prepareImages((remaining) => {
+          setImageStatus(`Préparation des photos : encore ${remaining}. Gardez cette page ouverte.`);
+        });
+      } while (prepareAgainRef.current);
+      setImageStatus('Toutes les photos sont prêtes.');
+    } catch (error) {
+      console.error('Error preparing images:', error);
+      setImageStatus('Certaines photos n\'ont pas pu être préparées. Le site les affiche quand même, plus lentement.');
+    } finally {
+      preparingRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (user) void preparePhotos();
+  }, [user]);
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.[0]) {
       const files = Array.from(e.target.files);
@@ -194,9 +229,6 @@ const AdminPanel: React.FC = () => {
         );
 
         const uploadedUrls = results.map(r => r.fullUrl);
-
-        // Préchauffe les variantes AVIF : les visiteurs ne paieront jamais la conversion.
-        results.forEach(({ fullUrl, thumbUrl }) => { warmImage(fullUrl); warmImage(thumbUrl); });
 
         // On mémorise la miniature de chaque image pour pouvoir la réutiliser
         // lorsque l'utilisateur change la photo principale.
@@ -354,6 +386,7 @@ const AdminPanel: React.FC = () => {
         };
         await addHouseToFirestore(houseWithId);
       }
+      void preparePhotos();
 
       // Reset state
       setIsFormVisible(false);
@@ -706,6 +739,12 @@ const AdminPanel: React.FC = () => {
             Demandes
           </button>
         </div>
+
+        {imageStatus && (
+          <p role="status" className="mb-4 rounded-lg bg-blue-50 border border-blue-100 px-4 py-3 text-sm text-blue-900">
+            {imageStatus}
+          </p>
+        )}
 
         {activeTab === 'houses' && (
           <>

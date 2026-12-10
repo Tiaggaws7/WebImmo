@@ -206,7 +206,7 @@ export const renderHouseMeta = onRequest(
         // SÉCURITÉ WHATSAPP: on cible d'abord la miniature <280Ko, sinon fallback sur la grosse image.
         // `coverImageOf` garantit que la photo choisie fait bien partie de l'annonce
         // (`thumbnailImage` peut être resté bloqué sur une ancienne photo).
-        const rawImageUrl = coverImageOf(houseData) || `${siteUrl}/assets/profile_picture.jpg`;
+        const rawImageUrl = coverImageOf(houseData) || `${siteUrl}/og-image.jpg`;
 
         // L'URL de Firebase Storage est DÉJÀ encodée (avec des %2F et des tokens).
         // Il ne faut surtout pas faire de encodeURI() sinon ça va double-encoder les % en %25 et casser le lien !
@@ -265,3 +265,4 @@ export const renderHouseMeta = onRequest(
 export { analytics, track } from "./analytics";
 export { leads, submitLead, updateLeadStatus } from "./leads";
 export { img } from "./img";
+export { prepareVariants } from "./variants";
